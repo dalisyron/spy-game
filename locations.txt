@@ -1,88 +1,89 @@
-Pharmacy
-Hospital
-Medical Clinic
-Dental Clinic
-Veterinary Clinic
-Restaurant
-Coffee Shop
-Bakery
-Bar
-Fast Food Restaurant
-Ice Cream Shop
-Grocery Store
-Supermarket
-Farmers Market
-Shopping Mall
-Clothing Store
-Bookstore
-Hardware Store
-Furniture Store
-Electronics Store
-Convenience Store
-Pet Store
-Jewelry Store
-Florist
-Shoe Store
-Toy Store
-Bowling Alley
-Movie Theater
-Stadium
-Gym
-Swimming Pool
-Park
-Playground
-Zoo
-Aquarium
-Museum
-Art Gallery
-Amusement Park
-Golf Course
-Concert Hall
-Theater
-Library
-Casino
-Nightclub
-Arcade
-Auto Repair Shop
-Gas Station
-Car Wash
-Bank
-Post Office
-Hair Salon
-Barbershop
-Spa
-Nail Salon
-Laundromat
-Dry Cleaner
-Hotel
-Motel
-Police Station
-Fire Station
-City Hall
-Courthouse
-Department of Motor Vehicles
-Embassy
-School
-University
-College
-Daycare
-Airport
-Train Station
-Bus Station
-Subway Station
-Ferry Terminal
-Parking Garage
-Church
-Mosque
-Temple
-Synagogue
-Farm
-Beach
-Campground
-Hiking Trail
-Botanical Garden
-National Park
-Office Building
-Factory
-Warehouse
-Construction Site
+# One word per line: English | فارسی
+Pharmacy | داروخانه
+Hospital | بیمارستان
+Medical Clinic | درمانگاه
+Dental Clinic | دندانپزشکی
+Veterinary Clinic | دامپزشکی
+Restaurant | رستوران
+Coffee Shop | کافه
+Bakery | نانوایی
+Bar | بار
+Fast Food Restaurant | فست‌فود
+Ice Cream Shop | بستنی‌فروشی
+Grocery Store | بقالی
+Supermarket | سوپرمارکت
+Farmers Market | بازار روز
+Shopping Mall | مرکز خرید
+Clothing Store | لباس‌فروشی
+Bookstore | کتاب‌فروشی
+Hardware Store | ابزارفروشی
+Furniture Store | مبل‌فروشی
+Electronics Store | فروشگاه لوازم الکترونیکی
+Convenience Store | فروشگاه شبانه‌روزی
+Pet Store | پت‌شاپ
+Jewelry Store | جواهرفروشی
+Florist | گل‌فروشی
+Shoe Store | کفش‌فروشی
+Toy Store | اسباب‌بازی‌فروشی
+Bowling Alley | سالن بولینگ
+Movie Theater | سینما
+Stadium | ورزشگاه
+Gym | باشگاه ورزشی
+Swimming Pool | استخر
+Park | پارک
+Playground | زمین بازی کودکان
+Zoo | باغ‌وحش
+Aquarium | آکواریوم
+Museum | موزه
+Art Gallery | گالری هنری
+Amusement Park | شهربازی
+Golf Course | زمین گلف
+Concert Hall | سالن کنسرت
+Theater | تئاتر
+Library | کتابخانه
+Casino | کازینو
+Nightclub | کلوپ شبانه
+Arcade | گیم‌نت
+Auto Repair Shop | تعمیرگاه خودرو
+Gas Station | پمپ بنزین
+Car Wash | کارواش
+Bank | بانک
+Post Office | اداره پست
+Hair Salon | سالن آرایش
+Barbershop | آرایشگاه مردانه
+Spa | اسپا
+Nail Salon | سالن ناخن
+Laundromat | لباسشویی عمومی
+Dry Cleaner | خشکشویی
+Hotel | هتل
+Motel | متل
+Police Station | کلانتری
+Fire Station | ایستگاه آتش‌نشانی
+City Hall | شهرداری
+Courthouse | دادگاه
+Department of Motor Vehicles | اداره راهنمایی و رانندگی
+Embassy | سفارت
+School | مدرسه
+University | دانشگاه
+College | دانشکده
+Daycare | مهدکودک
+Airport | فرودگاه
+Train Station | ایستگاه قطار
+Bus Station | ترمینال اتوبوس
+Subway Station | ایستگاه مترو
+Ferry Terminal | اسکله کشتی
+Parking Garage | پارکینگ طبقاتی
+Church | کلیسا
+Mosque | مسجد
+Temple | معبد
+Synagogue | کنیسه
+Farm | مزرعه
+Beach | ساحل
+Campground | کمپینگ
+Hiking Trail | مسیر کوهپیمایی
+Botanical Garden | باغ گیاه‌شناسی
+National Park | پارک ملی
+Office Building | ساختمان اداری
+Factory | کارخانه
+Warehouse | انبار
+Construction Site | کارگاه ساختمانی

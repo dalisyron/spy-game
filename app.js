@@ -4,23 +4,71 @@ const TIMER_SECONDS = 600; // 10 minutes
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 20;
 
-/* ── Word Lists (loaded from locations.txt / countries.txt — entries are NOT translated) ── */
+/* ── Randomness ──
+   Every random choice (secret word, spies) comes from the browser's cryptographic RNG.
+   Nothing is seeded or remembered between rounds, so each round is an independent, uniform draw. */
+
+function randomInt(n) {
+    var c = window.crypto;
+    if (c && c.getRandomValues) {
+        // Rejection sampling: drop the top sliver of the 32-bit range so every result is equally likely.
+        var limit = Math.floor(0x100000000 / n) * n;
+        var buf = new Uint32Array(1);
+        do { c.getRandomValues(buf); } while (buf[0] >= limit);
+        return buf[0] % n;
+    }
+    return Math.floor(Math.random() * n);
+}
+
+// Fisher–Yates shuffle; returns a new array.
+function shuffled(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+        var j = randomInt(i + 1);
+        var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+}
+
+/* ── Word Lists ──
+   locations.txt / countries.txt hold one word per line as "English | فارسی".
+   Blank lines and lines starting with # are ignored; a line without a translation is used for both languages. */
 
 var WORDS = { places: [], countries: [] };
+var wordsPromise = null;
 
 function parseWordList(text) {
-    return text.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
+    var out = [];
+    var lines = text.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line || line.charAt(0) === '#') continue;
+        var parts = line.split('|');
+        var en = parts[0].trim();
+        var fa = (parts[1] || '').trim();
+        if (en || fa) out.push({ en: en || fa, fa: fa || en });
+    }
+    return out;
 }
 
 function loadWords() {
-    return Promise.all([
-        fetch('locations.txt').then(function (r) { return r.text(); }),
-        fetch('countries.txt').then(function (r) { return r.text(); })
-    ]).then(function (texts) {
-        WORDS.places = parseWordList(texts[0]);
-        WORDS.countries = parseWordList(texts[1]);
-        return WORDS;
-    });
+    if (!wordsPromise) {
+        var get = function (url) {
+            return fetch(url).then(function (r) {
+                if (!r.ok) throw new Error(url + ': HTTP ' + r.status);
+                return r.text();
+            });
+        };
+        wordsPromise = Promise.all([get('locations.txt'), get('countries.txt')]).then(function (texts) {
+            WORDS.places = parseWordList(texts[0]);
+            WORDS.countries = parseWordList(texts[1]);
+            return WORDS;
+        }, function (err) {
+            wordsPromise = null; // let the next attempt retry
+            throw err;
+        });
+    }
+    return wordsPromise;
 }
 
 /* ── Word category (Places / Countries). Persisted; chosen on the setup screen. ── */
@@ -49,6 +97,9 @@ var LANG = (function () {
 })();
 
 function T() { return STR[LANG]; }
+
+// A word in the current language.
+function wordText(w) { return w[LANG] || w.en; }
 
 // Locale-aware number formatting (Persian digits for fa, Western for en)
 function num(n) {
@@ -81,11 +132,12 @@ function applyDocLang() {
 const STR = {
     fa: {
         catLabel: 'نوع کلمات',
-        catPlaces: 'مکان‌ها',
+        catPlaces: 'مکان\u200cها',
         catCountries: 'کشورها',
         chooseSpiesN: function (n) { return num(n) + ' مظنون را انتخاب کنید'; },
         voteProgress: function (sel, total) { return num(sel) + ' از ' + num(total) + ' انتخاب شد'; },
         wrongAccusation: 'شناسایی درست نبود!',
+        loadError: 'فهرست کلمات بارگیری نشد. اتصال اینترنت را بررسی کنید و دوباره امتحان کنید.',
         docTitle: 'بازی جاسوس',
         sep: '، ',
         // Home
@@ -97,7 +149,7 @@ const STR = {
         setupTitle: 'تنظیمات بازی',
         setupSubtitle: 'تعداد و نام بازیکنان',
         playerCount: 'تعداد بازیکنان',
-        spyCount: 'تعداد جاسوس‌ها',
+        spyCount: 'تعداد جاسوس\u200cها',
         letsGo: 'بزن بریم!',
         back: 'بازگشت',
         playerName: function (n) { return 'بازیکن ' + num(n); },
@@ -105,48 +157,58 @@ const STR = {
         progress: function (cur, total) { return num(cur) + ' از ' + num(total); },
         passPhoneTo: 'گوشی را بدهید به',
         onlyPlayerSees: 'فقط خود بازیکن صفحه را ببیند',
-        ready: 'آماده‌ام',
+        ready: 'آماده\u200cام',
         tapCard: 'روی کارت بزنید',
         tapToSeeRole: 'برای دیدن نقش بزنید',
         yourRole: 'نقش شما',
         spy: 'جاسوس',
-        spies: 'جاسوس‌ها',
-        spyHint: 'کلمه مخفی را نمی‌دانید!',
+        spies: 'جاسوس\u200cها',
+        spyHint: 'کلمه مخفی را نمی\u200cدانید!',
         citizen: 'شهروند',
         gotIt: 'فهمیدم',
         // Playing
         discuss: 'بحث کنید!',
         timeRemaining: 'زمان باقیمانده',
-        vote: 'رأی‌گیری',
-        spyRevealsSelf: 'جاسوس خودش را لو می‌دهد',
+        vote: 'رأی\u200cگیری',
+        spyRevealsSelf: 'جاسوس خودش را لو می\u200cدهد',
         // Voting
         whoIsSpy: 'چه کسی جاسوس است؟',
-        chooseSpy: 'فردی که فکر می‌کنید جاسوس است را انتخاب کنید',
+        chooseSpy: 'فردی که فکر می\u200cکنید جاسوس است را انتخاب کنید',
         confirm: 'تأیید',
         backToGame: 'بازگشت به بازی',
         // Spy guess
         caughtTitle: function (multi) { return '🕵️ ' + spyLabel(multi) + ' پیدا شد!'; },
         caughtSubtitle: function (names, multi) {
-            return names + (multi ? ' جاسوس بودند!' : ' جاسوس بود!') + ' اما یک شانس آخر برای حدس کلمه دارد.';
+            return multi
+                ? names + ' جاسوس بودند! اما یک شانس آخر برای حدس کلمه دارند.'
+                : names + ' جاسوس بود! اما یک شانس آخر برای حدس کلمه دارد.';
         },
         timeoutTitle: '⏰ وقت تمام شد!',
-        timeoutSubtitle: function (multi) { return spyLabel(multi) + ' باید کلمه مخفی را حدس بزند.'; },
+        timeoutSubtitle: function (multi) {
+            return multi ? 'جاسوس\u200cها باید کلمه مخفی را حدس بزنند.' : 'جاسوس باید کلمه مخفی را حدس بزند.';
+        },
         revealTitle: function (multi) { return '🕵️ ' + spyLabel(multi) + ' لو رفت!'; },
         revealSubtitle: function (names, multi) {
-            return names + (multi ? ' جاسوس هستند' : ' جاسوس است') + ' و می‌خواهد کلمه را حدس بزند.';
+            return multi
+                ? names + ' جاسوس هستند و می\u200cخواهند کلمه را حدس بزنند.'
+                : names + ' جاسوس است و می\u200cخواهد کلمه را حدس بزند.';
         },
         guessQ: '، کلمه مخفی کدام است؟',
         thatsTheWord: 'این کلمه است!',
         // Result
-        spyWinTitle: function (multi) { return multi ? 'جاسوس‌ها برنده شدند!' : 'جاسوس برنده شد!'; },
+        spyWinTitle: function (multi) { return multi ? 'جاسوس\u200cها برنده شدند!' : 'جاسوس برنده شد!'; },
         citizensWinTitle: 'شهروندان برنده شدند!',
-        spyResultLabel: function (multi) { return multi ? 'جاسوس‌ها:' : 'جاسوس:'; },
+        spyResultLabel: function (multi) { return multi ? 'جاسوس\u200cها:' : 'جاسوس:'; },
         secretWordLabel: 'کلمه مخفی:',
         newGame: 'بازی جدید',
         home: 'صفحه اصلی',
         notSpyMsg: function (name) { return name + ' جاسوس نبود!'; },
-        spyGuessedRightMsg: 'جاسوس کلمه مخفی را درست حدس زد!',
-        spyGuessedWrongMsg: 'جاسوس کلمه مخفی را اشتباه حدس زد!'
+        spyGuessedRightMsg: function (multi) {
+            return multi ? 'جاسوس\u200cها کلمه مخفی را درست حدس زدند!' : 'جاسوس کلمه مخفی را درست حدس زد!';
+        },
+        spyGuessedWrongMsg: function (multi) {
+            return multi ? 'جاسوس\u200cها کلمه مخفی را اشتباه حدس زدند!' : 'جاسوس کلمه مخفی را اشتباه حدس زد!';
+        }
     },
     en: {
         catLabel: 'Word Type',
@@ -155,6 +217,7 @@ const STR = {
         chooseSpiesN: function (n) { return 'Select ' + num(n) + ' suspects'; },
         voteProgress: function (sel, total) { return num(sel) + ' of ' + num(total) + ' selected'; },
         wrongAccusation: "That's not the right set of spies!",
+        loadError: "Couldn't load the word list. Check your connection and try again.",
         docTitle: 'Spy Game',
         sep: ', ',
         // Home
@@ -202,7 +265,7 @@ const STR = {
         timeoutSubtitle: function (multi) { return 'The ' + spyLabel(multi).toLowerCase() + ' must guess the secret word.'; },
         revealTitle: function (multi) { return '🕵️ ' + spyLabel(multi) + ' revealed!'; },
         revealSubtitle: function (names, multi) {
-            return names + (multi ? ' are the spies' : ' is the spy') + ' and wants to guess the word.';
+            return names + (multi ? ' are the spies and want to guess the word.' : ' is the spy and wants to guess the word.');
         },
         guessQ: ', what is the secret word?',
         thatsTheWord: "That's the word!",
@@ -214,17 +277,22 @@ const STR = {
         newGame: 'New Game',
         home: 'Home',
         notSpyMsg: function (name) { return name + ' was not the spy!'; },
-        spyGuessedRightMsg: 'The spy guessed the secret word correctly!',
-        spyGuessedWrongMsg: 'The spy guessed the secret word wrong!'
+        spyGuessedRightMsg: function (multi) {
+            return multi ? 'The spies guessed the secret word correctly!' : 'The spy guessed the secret word correctly!';
+        },
+        spyGuessedWrongMsg: function (multi) {
+            return multi ? 'The spies guessed the secret word wrong!' : 'The spy guessed the secret word wrong!';
+        }
     }
 };
 
 /* ── Helpers ── */
 
+// HTML-escape text for both element content and quoted attribute values.
 function esc(s) {
-    var d = document.createElement('div');
-    d.textContent = s;
-    return d.innerHTML;
+    return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
 }
 
 function defaultSpyCount(playerCount) {
@@ -237,26 +305,52 @@ function defaultSpyCount(playerCount) {
 
 function SpyGame() {
     this.app = document.getElementById('app');
+    this.screenEl = null;      // the current screen element
+    this.view = null;          // name of the current view
+    this.render = null;        // redraws the current view in place (used by the language switch)
     this.playerCount = 4;
-    this.players = [];
+    this.players = [];         // names as typed; '' means "use the default Player N label"
     this.spyIndices = [];
     this.spyCount = 1;
-    this.secretWord = '';
+    this.words = [];           // word list of the current round ({ en, fa } entries)
+    this.secretIndex = -1;     // index of the secret word in this.words
     this.timeLeft = TIMER_SECONDS;
     this.timerInterval = null;
     this.timerStartTime = 0;
     this.timerStartValue = 0;
     this.currentRevealIndex = 0;
+    this.revealFlipped = false;
     this.selectedVotes = [];
-    this.selectedWord = '';
-    this.rerenderCurrent = null;
+    this.selectedWord = -1;    // index into this.words picked on the spy-guess screen
+    this.guessContext = null;  // 'caught' | 'timeout' | 'reveal'
+    this.result = null;        // { winner: 'spy' | 'locals', message: function returning HTML }
+    this.loadingWords = false;
     applyDocLang();
     this.buildLangSwitch();
-    loadWords();
+    loadWords().catch(function () {}); // retried on start if this fails
     this.showHome();
 }
 
-/* ── Language switch (segmented control, pre-game only) ── */
+// Display name of player i in the current language.
+SpyGame.prototype.playerName = function (i) {
+    return (this.players[i] || '').trim() || T().playerName(i + 1);
+};
+
+// Escaped name, isolated so a Latin name inside a Persian sentence (or vice versa) keeps its order.
+SpyGame.prototype.nameHtml = function (i) {
+    return '<bdi>' + esc(this.playerName(i)) + '</bdi>';
+};
+
+SpyGame.prototype.spyNamesHtml = function () {
+    var self = this;
+    return this.spyIndices.map(function (i) { return self.nameHtml(i); }).join(T().sep);
+};
+
+SpyGame.prototype.secretWordText = function () {
+    return wordText(this.words[this.secretIndex]);
+};
+
+/* ── Language switch (segmented control, visible on every screen) ── */
 
 SpyGame.prototype.buildLangSwitch = function () {
     var el = document.createElement('div');
@@ -280,23 +374,49 @@ SpyGame.prototype.renderLangSwitch = function () {
                 if (lang === LANG) return;
                 setLang(lang);
                 self.renderLangSwitch();
-                if (self.rerenderCurrent) self.rerenderCurrent();
+                if (self.render) self.render(true);
             };
         })(btns[i]);
     }
 };
 
-SpyGame.prototype.setLangSwitchVisible = function (visible) {
-    if (this.langSwitchEl) this.langSwitchEl.classList.toggle('hidden', !visible);
+/* ── Views ──
+   go() enters a view; the view's render function draws it from the game state, so the language
+   switch can redraw any screen in place without losing progress (flipped card, votes, timer...). */
+
+SpyGame.prototype.go = function (view, renderFn) {
+    var self = this;
+    this.view = view;
+    this.render = function (instant) { renderFn.call(self, instant); };
+    this.render(false);
 };
 
-/* ── Screen transition ── */
+SpyGame.prototype.$ = function (sel) { return this.screenEl ? this.screenEl.querySelector(sel) : null; };
+SpyGame.prototype.$$ = function (sel) { return this.screenEl ? this.screenEl.querySelectorAll(sel) : []; };
 
-SpyGame.prototype.showScreen = function (html, center) {
-    var prev = this.app.querySelector('.screen.active');
+SpyGame.prototype.showScreen = function (html, center, instant) {
+    var prev = this.screenEl;
     var el = document.createElement('div');
     el.className = 'screen' + (center ? ' screen-center' : '');
     el.innerHTML = html;
+    this.screenEl = el;
+
+    if (instant && prev && prev.parentNode === this.app) {
+        // Same view redrawn (language change): swap in place without animation and keep scroll positions.
+        var scrolls = {};
+        var olds = prev.querySelectorAll('[data-scroll]');
+        for (var i = 0; i < olds.length; i++) scrolls[olds[i].dataset.scroll] = olds[i].scrollTop;
+        var top = prev.scrollTop;
+        el.classList.add('active', 'redrawn');
+        this.app.replaceChild(el, prev);
+        el.scrollTop = top;
+        var news = el.querySelectorAll('[data-scroll]');
+        for (var j = 0; j < news.length; j++) {
+            if (scrolls[news[j].dataset.scroll] != null) news[j].scrollTop = scrolls[news[j].dataset.scroll];
+        }
+        return el;
+    }
+
     this.app.appendChild(el);
     void el.offsetHeight;
     requestAnimationFrame(function () {
@@ -313,9 +433,11 @@ SpyGame.prototype.showScreen = function (html, center) {
 
 SpyGame.prototype.showHome = function () {
     this.stopTimer();
+    this.go('home', this.renderHome);
+};
+
+SpyGame.prototype.renderHome = function (instant) {
     var self = this;
-    this.rerenderCurrent = function () { self.showHome(); };
-    this.setLangSwitchVisible(true);
     var s = this.showScreen(
         '<div class="home-content">' +
             '<div class="spy-emoji">🕵️</div>' +
@@ -324,7 +446,7 @@ SpyGame.prototype.showHome = function () {
             '<button class="btn btn-primary btn-lg" data-action="setup">' + T().startGame + '</button>' +
             '<p class="home-info">' + T().homeInfo() + '</p>' +
         '</div>',
-        true
+        true, instant
     );
     s.querySelector('[data-action="setup"]').onclick = function () { self.showSetup(); };
 };
@@ -332,22 +454,16 @@ SpyGame.prototype.showHome = function () {
 /* ── Setup ── */
 
 SpyGame.prototype.showSetup = function () {
-    var self = this;
     this.playerCount = Math.max(MIN_PLAYERS, this.playerCount);
-    this.rerenderCurrent = function () { self.saveNames(); self.showSetup(); };
-    this.setLangSwitchVisible(true);
+    this.go('setup', this.renderSetup);
+};
+
+SpyGame.prototype.renderSetup = function (instant) {
+    var self = this;
+    this.saveNames(); // keep anything typed when redrawing for a language change
 
     var namesHtml = '';
-    for (var i = 0; i < this.playerCount; i++) {
-        var val = this.players[i] || '';
-        namesHtml +=
-            '<div class="player-name-row">' +
-                '<span class="player-name-num">' + num(i + 1) + '</span>' +
-                '<input class="player-name-input" type="text" ' +
-                    'placeholder="' + esc(T().playerName(i + 1)) + '" ' +
-                    'value="' + esc(val) + '" data-index="' + i + '" autocomplete="off">' +
-            '</div>';
-    }
+    for (var i = 0; i < this.playerCount; i++) namesHtml += this.nameRowHtml(i);
 
     var s = this.showScreen(
         '<div class="setup-container">' +
@@ -378,10 +494,11 @@ SpyGame.prototype.showSetup = function () {
                     '<button class="counter-btn" data-action="spy-minus">−</button>' +
                 '</div>' +
             '</div>' +
-            '<div class="player-names-list" id="names-list">' + namesHtml + '</div>' +
+            '<div class="player-names-list" id="names-list" data-scroll="names">' + namesHtml + '</div>' +
             '<button class="btn btn-primary btn-lg" data-action="start">' + T().letsGo + '</button>' +
             '<button class="btn btn-outline btn-sm" data-action="back">' + T().back + '</button>' +
-        '</div>'
+        '</div>',
+        false, instant
     );
 
     s.querySelector('[data-action="minus"]').onclick = function () { self.changeCount(-1); };
@@ -411,25 +528,30 @@ SpyGame.prototype.showSetup = function () {
     };
 };
 
+SpyGame.prototype.nameRowHtml = function (i) {
+    return '<div class="player-name-row">' +
+        '<span class="player-name-num">' + num(i + 1) + '</span>' +
+        '<input class="player-name-input" type="text" ' +
+            'placeholder="' + esc(T().playerName(i + 1)) + '" ' +
+            'value="' + esc(this.players[i] || '') + '" data-index="' + i + '" autocomplete="off">' +
+    '</div>';
+};
+
 SpyGame.prototype.changeCount = function (delta) {
     var n = this.playerCount + delta;
     if (n < MIN_PLAYERS || n > MAX_PLAYERS) return;
     this.saveNames();
     this.playerCount = n;
-    document.getElementById('count-val').textContent = num(n);
+    this.$('#count-val').textContent = num(n);
 
     this.spyCount = defaultSpyCount(n);
-    var spyEl = document.getElementById('spy-count-val');
-    if (spyEl) spyEl.textContent = num(this.spyCount);
+    this.$('#spy-count-val').textContent = num(this.spyCount);
 
-    var list = document.getElementById('names-list');
+    var list = this.$('#names-list');
     if (delta > 0) {
-        var row = document.createElement('div');
-        row.className = 'player-name-row';
-        row.innerHTML =
-            '<span class="player-name-num">' + num(n) + '</span>' +
-            '<input class="player-name-input" type="text" placeholder="' +
-            esc(T().playerName(n)) + '" data-index="' + (n - 1) + '" autocomplete="off">';
+        var tmp = document.createElement('div');
+        tmp.innerHTML = this.nameRowHtml(n - 1);
+        var row = tmp.firstChild;
         list.appendChild(row);
         row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else {
@@ -442,69 +564,76 @@ SpyGame.prototype.changeSpyCount = function (delta) {
     var n = this.spyCount + delta;
     if (n < 1 || n > this.playerCount - 2) return;
     this.spyCount = n;
-    document.getElementById('spy-count-val').textContent = num(n);
+    this.$('#spy-count-val').textContent = num(n);
 };
 
 SpyGame.prototype.saveNames = function () {
-    var inputs = document.querySelectorAll('.player-name-input');
+    var inputs = this.$$('.player-name-input');
     for (var i = 0; i < inputs.length; i++) {
-        this.players[parseInt(inputs[i].dataset.index)] = inputs[i].value;
+        this.players[parseInt(inputs[i].dataset.index, 10)] = inputs[i].value;
     }
 };
 
 /* ── Start Game ── */
 
 SpyGame.prototype.startGame = function () {
+    var self = this;
     this.saveNames();
-    var p = [];
-    for (var i = 0; i < this.playerCount; i++) {
-        var name = (this.players[i] || '').trim();
-        p.push(name || T().playerName(i + 1));
-    }
-    this.players = p;
-    var list = WORDS[MODE];
-    if (!list || !list.length) {
-        // Word files not loaded yet — fetch then retry.
-        var self = this;
-        loadWords().then(function () { self.startGame(); });
+
+    var words = WORDS[MODE];
+    if (!words || !words.length) {
+        // Word files not loaded yet: fetch, then retry if the player is still on the same screen.
+        if (this.loadingWords) return;
+        this.loadingWords = true;
+        var from = this.view;
+        loadWords().then(function () {
+            self.loadingWords = false;
+            if (self.view === from) self.startGame();
+        }, function () {
+            self.loadingWords = false;
+            alert(T().loadError);
+        });
         return;
     }
-    this.secretWord = list[Math.floor(Math.random() * list.length)];
 
-    // Pick spyCount random unique indices via Fisher-Yates partial shuffle
-    var indices = [];
-    for (var j = 0; j < this.playerCount; j++) indices.push(j);
-    for (var j = indices.length - 1; j > 0; j--) {
-        var r = Math.floor(Math.random() * (j + 1));
-        var tmp = indices[j]; indices[j] = indices[r]; indices[r] = tmp;
-    }
-    this.spyIndices = indices.slice(0, this.spyCount);
+    var names = [];
+    for (var i = 0; i < this.playerCount; i++) names.push((this.players[i] || '').trim());
+    this.players = names;
+    this.spyCount = Math.max(1, Math.min(this.spyCount, this.playerCount - 2));
+
+    this.words = words;
+    this.secretIndex = randomInt(words.length);
+
+    // Spies: a fresh uniform draw of spyCount distinct players every round.
+    var order = [];
+    for (var j = 0; j < this.playerCount; j++) order.push(j);
+    this.spyIndices = shuffled(order).slice(0, this.spyCount);
 
     this.currentRevealIndex = 0;
     this.timeLeft = TIMER_SECONDS;
     this.selectedVotes = [];
-    this.selectedWord = '';
+    this.selectedWord = -1;
     this.showRevealPass();
 };
 
 /* ── Role Reveal: pass screen ── */
 
 SpyGame.prototype.showRevealPass = function () {
-    var self = this;
-    this.rerenderCurrent = null;
-    this.setLangSwitchVisible(false);
-    var name = this.players[this.currentRevealIndex];
+    this.go('reveal-pass', this.renderRevealPass);
+};
 
+SpyGame.prototype.renderRevealPass = function (instant) {
+    var self = this;
     var s = this.showScreen(
         '<div class="reveal-container">' +
             '<p class="reveal-progress">' + T().progress(this.currentRevealIndex + 1, this.playerCount) + '</p>' +
             '<div class="pass-icon">📱</div>' +
             '<h2>' + T().passPhoneTo + '</h2>' +
-            '<p class="reveal-player-name">' + esc(name) + '</p>' +
+            '<p class="reveal-player-name">' + this.nameHtml(this.currentRevealIndex) + '</p>' +
             '<p class="text-dim" style="margin-top:12px">' + T().onlyPlayerSees + '</p>' +
             '<button class="btn btn-primary" data-action="ready" style="margin-top:24px">' + T().ready + '</button>' +
         '</div>',
-        true
+        true, instant
     );
 
     s.querySelector('[data-action="ready"]').onclick = function () { self.showRevealCard(); };
@@ -513,10 +642,14 @@ SpyGame.prototype.showRevealPass = function () {
 /* ── Role Reveal: card flip ── */
 
 SpyGame.prototype.showRevealCard = function () {
+    this.revealFlipped = false;
+    this.go('reveal-card', this.renderRevealCard);
+};
+
+SpyGame.prototype.renderRevealCard = function (instant) {
     var self = this;
-    this.rerenderCurrent = null;
-    this.setLangSwitchVisible(false);
     var isSpy = this.spyIndices.indexOf(this.currentRevealIndex) !== -1;
+    var flipped = this.revealFlipped;
 
     var backContent, backClass;
     if (isSpy) {
@@ -532,13 +665,13 @@ SpyGame.prototype.showRevealCard = function () {
             '<div class="role-emoji">👤</div>' +
             '<div class="role-label">' + T().yourRole + '</div>' +
             '<div class="role-title text-green">' + T().citizen + '</div>' +
-            '<div class="role-word" dir="ltr">' + esc(this.secretWord) + '</div>';
+            '<div class="role-word" dir="auto">' + esc(this.secretWordText()) + '</div>';
     }
 
     var s = this.showScreen(
         '<div class="reveal-container">' +
             '<p class="text-dim">' + T().tapCard + '</p>' +
-            '<div class="reveal-card" id="flip-card">' +
+            '<div class="reveal-card' + (flipped ? ' flipped' : '') + '" id="flip-card">' +
                 '<div class="reveal-card-inner">' +
                     '<div class="reveal-card-face reveal-card-front">' +
                         '<div class="card-icon">❓</div>' +
@@ -549,20 +682,20 @@ SpyGame.prototype.showRevealCard = function () {
                     '</div>' +
                 '</div>' +
             '</div>' +
-            '<button class="btn btn-secondary btn-next-reveal" data-action="next" style="opacity:0;pointer-events:none">' +
+            '<button class="btn btn-secondary btn-next-reveal" data-action="next" style="' +
+                (flipped ? '' : 'opacity:0;pointer-events:none') + '">' +
                 T().gotIt +
             '</button>' +
         '</div>',
-        true
+        true, instant
     );
 
     var card = s.querySelector('#flip-card');
     var nextBtn = s.querySelector('[data-action="next"]');
-    var flipped = false;
 
     card.onclick = function () {
-        if (flipped) return;
-        flipped = true;
+        if (self.revealFlipped) return;
+        self.revealFlipped = true;
         card.classList.add('flipped');
         setTimeout(function () {
             nextBtn.style.opacity = '1';
@@ -583,12 +716,15 @@ SpyGame.prototype.showRevealCard = function () {
 /* ── Game Phase ── */
 
 SpyGame.prototype.showPlaying = function () {
+    this.go('playing', this.renderPlaying);
+    this.startTimer();
+};
+
+SpyGame.prototype.renderPlaying = function (instant) {
     var self = this;
-    this.rerenderCurrent = null;
-    this.setLangSwitchVisible(false);
     var chips = '';
     for (var i = 0; i < this.players.length; i++) {
-        chips += '<span class="player-chip">' + esc(this.players[i]) + '</span>';
+        chips += '<span class="player-chip">' + this.nameHtml(i) + '</span>';
     }
 
     var C = 2 * Math.PI * 45;
@@ -601,7 +737,7 @@ SpyGame.prototype.showPlaying = function () {
                 '<svg class="timer-ring" viewBox="0 0 100 100">' +
                     '<circle class="timer-ring-bg" cx="50" cy="50" r="45"/>' +
                     '<circle class="timer-ring-progress" id="timer-progress" cx="50" cy="50" r="45" ' +
-                        'stroke-dasharray="' + C + '" stroke-dashoffset="' + offset + '"/>' +
+                        'stroke-dasharray="' + C + '" style="stroke-dashoffset:' + offset + '"/>' +
                 '</svg>' +
                 '<div class="timer-text">' +
                     '<span class="timer-digits" id="timer-display">' + this.formatTime(this.timeLeft) + '</span>' +
@@ -613,15 +749,14 @@ SpyGame.prototype.showPlaying = function () {
                 '<button class="btn btn-primary" data-action="vote">' + T().vote + '</button>' +
                 '<button class="btn btn-gold" data-action="spy-reveal">' + T().spyRevealsSelf + '</button>' +
             '</div>' +
-        '</div>'
+        '</div>',
+        false, instant
     );
 
     s.querySelector('[data-action="vote"]').onclick = function () { self.showVoting(); };
     s.querySelector('[data-action="spy-reveal"]').onclick = function () { self.showSpyGuess('reveal'); };
 
-    // Update color class right away
     this.updateTimerColor();
-    this.startTimer();
 };
 
 SpyGame.prototype.startTimer = function () {
@@ -650,8 +785,8 @@ SpyGame.prototype.stopTimer = function () {
 };
 
 SpyGame.prototype.updateTimerDisplay = function () {
-    var display = document.getElementById('timer-display');
-    var progress = document.getElementById('timer-progress');
+    var display = this.$('#timer-display');
+    var progress = this.$('#timer-progress');
     if (display) display.textContent = this.formatTime(this.timeLeft);
     if (progress) {
         var C = 2 * Math.PI * 45;
@@ -661,8 +796,8 @@ SpyGame.prototype.updateTimerDisplay = function () {
 };
 
 SpyGame.prototype.updateTimerColor = function () {
-    var progress = document.getElementById('timer-progress');
-    var display = document.getElementById('timer-display');
+    var progress = this.$('#timer-progress');
+    var display = this.$('#timer-display');
     if (!progress) return;
     progress.classList.remove('warning', 'danger');
     if (display) display.classList.remove('timer-pulse');
@@ -685,19 +820,22 @@ SpyGame.prototype.formatTime = function (sec) {
 SpyGame.prototype.showVoting = function () {
     this.stopTimer();
     this.selectedVotes = [];
-    this.rerenderCurrent = null;
-    this.setLangSwitchVisible(false);
+    this.go('voting', this.renderVoting);
+};
+
+SpyGame.prototype.renderVoting = function (instant) {
     var self = this;
     var need = this.spyCount; // there can be more than one spy — accuse exactly this many
 
     var opts = '';
     for (var i = 0; i < this.players.length; i++) {
-        opts += '<button class="vote-option" data-idx="' + i + '">' + esc(this.players[i]) + '</button>';
+        var sel = this.selectedVotes.indexOf(i) !== -1;
+        opts += '<button class="vote-option' + (sel ? ' selected' : '') + '" data-idx="' + i + '">' + this.nameHtml(i) + '</button>';
     }
 
     var prompt = (need === 1) ? T().chooseSpy : T().chooseSpiesN(need);
     var hintHtml = (need > 1)
-        ? '<p class="vote-progress-hint text-center text-muted" id="vote-hint">' + T().voteProgress(0, need) + '</p>'
+        ? '<p class="vote-progress-hint text-center text-muted" id="vote-hint">' + T().voteProgress(this.selectedVotes.length, need) + '</p>'
         : '';
 
     var s = this.showScreen(
@@ -706,9 +844,10 @@ SpyGame.prototype.showVoting = function () {
             '<p class="text-dim text-center">' + prompt + '</p>' +
             '<div class="vote-grid">' + opts + '</div>' +
             hintHtml +
-            '<button class="btn btn-primary" data-action="confirm" disabled>' + T().confirm + '</button>' +
+            '<button class="btn btn-primary" data-action="confirm"' + (this.selectedVotes.length === need ? '' : ' disabled') + '>' + T().confirm + '</button>' +
             '<button class="btn btn-outline btn-sm" data-action="back">' + T().backToGame + '</button>' +
-        '</div>'
+        '</div>',
+        false, instant
     );
 
     var options = s.querySelectorAll('.vote-option');
@@ -718,7 +857,7 @@ SpyGame.prototype.showVoting = function () {
     for (var j = 0; j < options.length; j++) {
         (function (opt) {
             opt.onclick = function () {
-                var idx = parseInt(opt.dataset.idx);
+                var idx = parseInt(opt.dataset.idx, 10);
                 var pos = self.selectedVotes.indexOf(idx);
                 if (pos !== -1) {
                     self.selectedVotes.splice(pos, 1);
@@ -743,9 +882,10 @@ SpyGame.prototype.showVoting = function () {
             // All spies correctly identified — they get one last chance to guess the word.
             self.showSpyGuess('caught');
         } else if (need === 1) {
-            self.showResult('spy', T().notSpyMsg(esc(self.players[self.selectedVotes[0]])));
+            var accused = self.selectedVotes[0];
+            self.showResult('spy', function () { return T().notSpyMsg(self.nameHtml(accused)); });
         } else {
-            self.showResult('spy', T().wrongAccusation);
+            self.showResult('spy', function () { return T().wrongAccusation; });
         }
     };
 
@@ -756,12 +896,15 @@ SpyGame.prototype.showVoting = function () {
 
 SpyGame.prototype.showSpyGuess = function (context) {
     this.stopTimer();
-    this.selectedWord = '';
-    this.rerenderCurrent = null;
-    this.setLangSwitchVisible(false);
+    this.guessContext = context;
+    this.selectedWord = -1;
+    this.go('spy-guess', this.renderSpyGuess);
+};
+
+SpyGame.prototype.renderSpyGuess = function (instant) {
     var self = this;
-    var spyNames = this.spyIndices.map(function (i) { return self.players[i]; });
-    var spyNamesStr = spyNames.map(esc).join(T().sep);
+    var context = this.guessContext;
+    var spyNamesStr = this.spyNamesHtml();
     var multi = this.spyIndices.length > 1;
 
     var title, subtitle;
@@ -776,10 +919,17 @@ SpyGame.prototype.showSpyGuess = function (context) {
         subtitle = T().revealSubtitle(spyNamesStr, multi);
     }
 
+    // Alphabetical in the current language, so the spy can find a word in a long list.
+    var order = [];
+    for (var k = 0; k < this.words.length; k++) order.push(k);
+    var collator = new Intl.Collator(LANG);
+    order.sort(function (a, b) { return collator.compare(wordText(self.words[a]), wordText(self.words[b])); });
+
     var wordsHtml = '';
-    var shuffled = WORDS[MODE].slice().sort(function () { return Math.random() - 0.5; });
-    for (var i = 0; i < shuffled.length; i++) {
-        wordsHtml += '<button class="word-option" data-word="' + esc(shuffled[i]) + '">' + esc(shuffled[i]) + '</button>';
+    for (var i = 0; i < order.length; i++) {
+        var idx = order[i];
+        wordsHtml += '<button class="word-option' + (idx === this.selectedWord ? ' selected' : '') + '" data-idx="' + idx + '" dir="auto">' +
+            esc(wordText(this.words[idx])) + '</button>';
     }
 
     var s = this.showScreen(
@@ -787,9 +937,10 @@ SpyGame.prototype.showSpyGuess = function (context) {
             '<h2 class="text-center">' + title + '</h2>' +
             '<p class="text-dim text-center">' + subtitle + '</p>' +
             '<p class="text-center"><strong>' + spyNamesStr + '</strong>' + T().guessQ + '</p>' +
-            '<div class="word-grid" dir="ltr">' + wordsHtml + '</div>' +
-            '<button class="btn btn-gold" data-action="guess" disabled>' + T().thatsTheWord + '</button>' +
-        '</div>'
+            '<div class="word-grid">' + wordsHtml + '</div>' +
+            '<button class="btn btn-gold" data-action="guess"' + (this.selectedWord === -1 ? ' disabled' : '') + '>' + T().thatsTheWord + '</button>' +
+        '</div>',
+        false, instant
     );
 
     var wordBtns = s.querySelectorAll('.word-option');
@@ -798,9 +949,9 @@ SpyGame.prototype.showSpyGuess = function (context) {
     for (var j = 0; j < wordBtns.length; j++) {
         (function (btn) {
             btn.onclick = function () {
-                for (var k = 0; k < wordBtns.length; k++) wordBtns[k].classList.remove('selected');
+                for (var m = 0; m < wordBtns.length; m++) wordBtns[m].classList.remove('selected');
                 btn.classList.add('selected');
-                self.selectedWord = btn.dataset.word;
+                self.selectedWord = parseInt(btn.dataset.idx, 10);
                 guessBtn.disabled = false;
                 // Scroll confirm button into view
                 guessBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -808,12 +959,17 @@ SpyGame.prototype.showSpyGuess = function (context) {
         })(wordBtns[j]);
     }
 
+    // After a language change the list is re-sorted: bring the current pick back into view.
+    var picked = s.querySelector('.word-option.selected');
+    if (instant && picked) picked.scrollIntoView({ block: 'nearest' });
+
     guessBtn.onclick = function () {
-        if (!self.selectedWord) return;
-        if (self.selectedWord === self.secretWord) {
-            self.showResult('spy', T().spyGuessedRightMsg);
+        if (self.selectedWord === -1) return;
+        var multiSpies = self.spyIndices.length > 1;
+        if (self.selectedWord === self.secretIndex) {
+            self.showResult('spy', function () { return T().spyGuessedRightMsg(multiSpies); });
         } else {
-            self.showResult('locals', T().spyGuessedWrongMsg);
+            self.showResult('locals', function () { return T().spyGuessedWrongMsg(multiSpies); });
         }
     };
 };
@@ -822,29 +978,32 @@ SpyGame.prototype.showSpyGuess = function (context) {
 
 SpyGame.prototype.showResult = function (winner, message) {
     this.stopTimer();
-    this.rerenderCurrent = null;
-    this.setLangSwitchVisible(false);
+    this.result = { winner: winner, message: message };
+    this.go('result', this.renderResult);
+    if (winner !== 'spy') this.confetti();
+};
+
+SpyGame.prototype.renderResult = function (instant) {
     var self = this;
-    var isSpyWin = winner === 'spy';
+    var isSpyWin = this.result.winner === 'spy';
     var emoji = isSpyWin ? '🕵️' : '🎉';
     var multi = this.spyIndices.length > 1;
     var title = isSpyWin ? T().spyWinTitle(multi) : T().citizensWinTitle;
     var cls = isSpyWin ? 'text-accent' : 'text-green';
-    var spyNamesStr = this.spyIndices.map(function (i) { return esc(self.players[i]); }).join(T().sep);
 
     var s = this.showScreen(
         '<div class="result-container">' +
             '<div class="result-emoji">' + emoji + '</div>' +
             '<h1 class="result-title ' + cls + '">' + title + '</h1>' +
-            '<p class="text-dim">' + (message || '') + '</p>' +
+            '<p class="text-dim">' + (this.result.message ? this.result.message() : '') + '</p>' +
             '<div class="result-details">' +
                 '<div class="result-detail">' +
                     '<span class="result-label">' + T().spyResultLabel(multi) + '</span>' +
-                    '<span class="result-value text-accent">' + spyNamesStr + '</span>' +
+                    '<span class="result-value text-accent">' + this.spyNamesHtml() + '</span>' +
                 '</div>' +
                 '<div class="result-detail">' +
                     '<span class="result-label">' + T().secretWordLabel + '</span>' +
-                    '<span class="result-value text-gold" dir="ltr">' + esc(this.secretWord) + '</span>' +
+                    '<span class="result-value text-gold" dir="auto">' + esc(this.secretWordText()) + '</span>' +
                 '</div>' +
             '</div>' +
             '<div class="result-actions">' +
@@ -852,20 +1011,11 @@ SpyGame.prototype.showResult = function (winner, message) {
                 '<button class="btn btn-outline btn-sm" data-action="home">' + T().home + '</button>' +
             '</div>' +
         '</div>',
-        true
+        true, instant
     );
 
-    if (!isSpyWin) this.confetti();
-
-    s.querySelector('[data-action="again"]').onclick = function () {
-        var saved = self.players.slice();
-        var count = self.playerCount;
-        var sc = self.spyCount;
-        self.players = saved;
-        self.playerCount = count;
-        self.spyCount = sc;
-        self.startGame();
-    };
+    // Same players and spy count, but a brand-new random word and spies.
+    s.querySelector('[data-action="again"]').onclick = function () { self.startGame(); };
 
     s.querySelector('[data-action="home"]').onclick = function () {
         self.playerCount = 4;

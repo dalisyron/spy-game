@@ -55,7 +55,8 @@ body {
     flex-direction: column;
     align-items: center;
     padding: 24px 20px;
-    padding-top: max(24px, env(safe-area-inset-top));
+    /* Room for the fixed language switch, which is shown on every screen. */
+    padding-top: calc(max(14px, env(safe-area-inset-top)) + 56px);
     padding-bottom: max(24px, env(safe-area-inset-bottom));
     overflow-y: auto;
     overflow-x: hidden;
@@ -72,8 +73,14 @@ body {
     pointer-events: all;
 }
 
-.screen-center {
-    justify-content: center;
+/* A language change redraws the screen in place: don't replay entrance animations. */
+.screen.redrawn .result-emoji { animation: none; }
+
+/* Vertically centred, but still scrollable from the top when the content is taller than the screen
+   (justify-content: center would push the overflow above the scrollable area). */
+.screen-center > * {
+    margin-top: auto;
+    margin-bottom: auto;
 }
 
 /* ── Language Switch ── */
@@ -93,8 +100,6 @@ body {
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
 }
-
-.lang-switch.hidden { display: none; }
 
 .lang-btn {
     border: none;
@@ -277,7 +282,6 @@ h3 { font-size: 1.2rem; font-weight: 600; }
     flex-direction: column;
     gap: 20px;
     align-items: center;
-    padding-top: 44px; /* clear the fixed language switch */
 }
 
 .setup-header { text-align: center; }
@@ -358,6 +362,7 @@ h3 { font-size: 1.2rem; font-weight: 600; }
     outline: none;
     transition: border-color var(--transition);
     direction: inherit;
+    unicode-bidi: plaintext; /* a Latin name on a Persian screen (or vice versa) keeps its own order */
 }
 
 .player-name-input:focus { border-color: var(--accent); }
@@ -448,8 +453,11 @@ h3 { font-size: 1.2rem; font-weight: 600; }
 .role-title { font-size: 1.8rem; font-weight: 900; }
 
 .role-word {
-    font-size: 1.5rem;
+    font-size: 1.35rem;
     font-weight: 700;
+    line-height: 1.35;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     margin-top: 4px;
     padding: 10px 20px;
     border-radius: var(--radius-sm);
